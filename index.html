@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Discussion App - Full Features</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body, html {
+    margin: 0; padding: 0; height: 100vh;
+    font-family: Arial, sans-serif;
+    display: flex;
+    background: #f5f5f5;
+  }
+  .left-pane, .right-pane {
+    height: 100vh;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  .left-pane {
+    width: 40%;
+    border-right: 1px solid #ccc;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+  }
+  .right-pane {
+    width: 60%;
+    background: #fafafa;
+  }
+  h2 {
+    margin-top: 0;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  input[type=text], textarea {
+    padding: 8px;
+    font-size: 1rem;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    resize: vertical;
+  }
+  textarea {
+    min-height: 80px;
+  }
+  button {
+    width: fit-content;
+    padding: 6px 12px;
+    font-size: 1rem;
+    cursor: pointer;
+    border: none;
+    background-color: #007bff;
+    color: white;
+    border-radius: 4px;
+    user-select: none;
+  }
+  button:disabled {
+    background-color: #aaa;
+    cursor: not-allowed;
+  }
+  .question-box {
+    background: #e9ecef;
+    padding: 10px 15px;
+    margin-bottom: 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    display: flex;
+    flex-direction: column;
+  }
+  .question-box:hover {
+    background: #d0d7de;
+  }
+  .question-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .vote-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .vote-count {
+    font-weight: bold;
+    min-width: 20px;
+    text-align: center;
+  }
+  .responses {
+    border-top: 1px solid #ccc;
+    padding-top: 10px;
+  }
+  .response-item {
+    background: #fff;
+    border-radius: 4px;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  }
+  .response-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .response-item strong {
+    margin: 0;
+  }
+  .resolve-btn {
+    background-color: #dc3545;
+    margin-top: 10px;
+  }
+  #searchInput {
+    padding: 8px;
+    font-size: 1rem;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    margin-bottom: 12px;
+  }
+  #newQuestionBtn {
+    margin-bottom: 10px;
+  }
+</style>
+</head>
+<body>
+
+<div class="left-pane">
+  <button id="newQuestionBtn">New Question</button>
+  <input type="text" id="searchInput" placeholder="Search questions..." />
+  <div id="questionsList">
+    <!-- Questions list goes here -->
+  </div>
+</div>
+
+<div class="right-pane" id="rightPane">
+  <h2>Ask a Question</h2>
+  <form id="questionForm">
+    <input type="text" id="questionTitle" placeholder="Title (required)" required />
+    <textarea id="questionText" placeholder="Question (required)" required></textarea>
+    <button type="submit">Submit Question</button>
+  </form>
+
+  <div id="questionDetail" style="display:none;">
+    <h3 id="detailTitle"></h3>
+    <p id="detailQuestion"></p>
+
+    <form id="responseForm" style="margin-top:20px;">
+      <input type="text" id="responderName" placeholder="Name (required)" required />
+      <textarea id="responderComment" placeholder="Comment (required)" required></textarea>
+      <button type="submit">Submit Response</button>
+    </form>
+
+    <div class="responses">
+      <h4>Previous Answers</h4>
+      <div id="responsesList"></div>
+    </div>
+
+    <button class="resolve-btn" id="resolveBtn">Resolve</button>
+  </div>
+</div>
+
+<script>
+ 
+  let questions = [];
+
+  
+  const questionsListDiv = document.getElementById('questionsList');
+  const rightPane = document.getElementById('rightPane');
+
+  const questionForm = document.getElementById('questionForm');
+  const questionTitleInput = document.getElementById('questionTitle');
+  const questionTextInput = document.getElementById('questionText');
+
+  const questionDetail = document.getElementById('questionDetail');
+  const detailTitle = document.getElementById('detailTitle');
+  const detailQuestion = document.getElementById('detailQuestion');
+
+  const responseForm = document.getElementById('responseForm');
+  const responderNameInput = document.getElementById('responderName');
+  const responderCommentInput = document.getElementById('responderComment');
+  const responsesList = document.getElementById('responsesList');
+  const resolveBtn = document.getElementById('resolveBtn');
+
+  const searchInput = document.getElementById('searchInput');
+  const newQuestionBtn = document.getElementById('newQuestionBtn');
+
+  
+  function escapeHTML(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  
+  function renderQuestions(filter='') {
+    questionsListDiv.innerHTML = '';
+    
+    let filteredQuestions = questions;
+    if(filter.trim() !== '') {
+      const f = filter.toLowerCase();
+      filteredQuestions = questions.filter(q => q.title.toLowerCase().includes(f));
+    }
+    filteredQuestions.sort((a,b) => b.votes - a.votes);
+
+    if(filteredQuestions.length === 0) {
+      questionsListDiv.innerHTML = '<p>No questions found.</p>';
+      return;
+    }
+
+    filteredQuestions.forEach((q, idx) => {
+      const qBox = document.createElement('div');
+      qBox.className = 'question-box';
+
+      const titleRow = document.createElement('div');
+      titleRow.className = 'question-title-row';
+
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = q.title;
+
+      const voteControls = document.createElement('div');
+      voteControls.className = 'vote-controls';
+
+      const upBtn = document.createElement('button');
+      upBtn.textContent = '▲';
+      upBtn.title = 'Upvote';
+      upBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        q.votes++;
+        renderQuestions(searchInput.value);
+        
+        if(questionDetail.style.display === 'block' && questions.indexOf(q) === currentQuestionIndex) {
+          renderQuestionDetail(currentQuestionIndex);
+        }
+      });
+
+      const voteCount = document.createElement('span');
+      voteCount.className = 'vote-count';
+      voteCount.textContent = q.votes;
+
+      const downBtn = document.createElement('button');
+      downBtn.textContent = '▼';
+      downBtn.title = 'Downvote';
+      downBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        q.votes--;
+        renderQuestions(searchInput.value);
+        if(questionDetail.style.display === 'block' && questions.indexOf(q) === currentQuestionIndex) {
+          renderQuestionDetail(currentQuestionIndex);
+        }
+      });
+
+      voteControls.appendChild(upBtn);
+      voteControls.appendChild(voteCount);
+      voteControls.appendChild(downBtn);
+
+      titleRow.appendChild(titleSpan);
+      titleRow.appendChild(voteControls);
+
+      qBox.appendChild(titleRow);
+      qBox.addEventListener('click', () => {
+        currentQuestionIndex = questions.indexOf(q);
+        renderQuestionDetail(currentQuestionIndex);
+      });
+
+      questionsListDiv.appendChild(qBox);
+    });
+  }
+
+  
+  let currentQuestionIndex = null;
+
+  
+  function renderQuestionDetail(idx) {
+    if (idx === null || idx < 0 || idx >= questions.length) return;
+
+    const q = questions[idx];
+    detailTitle.innerHTML = escapeHTML(q.title) + ` <span style="font-weight:normal;color:#666;">(Votes: ${q.votes})</span>`;
+    detailQuestion.textContent = q.question;
+
+    questionDetail.style.display = 'block';
+    questionForm.style.display = 'none';
+
+    renderResponses(q.responses);
+
+    responseForm.dataset.currentIndex = idx;
+    resolveBtn.dataset.currentIndex = idx;
+  }
+
+  
+  function renderResponses(responses) {
+    responsesList.innerHTML = '';
+    if (responses.length === 0) {
+      responsesList.textContent = 'No responses yet.';
+      return;
+    }
+    
+    const sortedResponses = [...responses].sort((a,b) => b.votes - a.votes);
+
+    sortedResponses.forEach((r, idx) => {
+      const div = document.createElement('div');
+      div.className = 'response-item';
+
+      const header = document.createElement('div');
+      header.className = 'response-header';
+
+      const nameStrong = document.createElement('strong');
+      nameStrong.textContent = r.name;
+
+      const voteControls = document.createElement('div');
+      voteControls.className = 'vote-controls';
+
+      const upBtn = document.createElement('button');
+      upBtn.textContent = '▲';
+      upBtn.title = 'Upvote';
+      upBtn.addEventListener('click', () => {
+        r.votes++;
+        renderResponses(responses);
+      });
+
+      const voteCount = document.createElement('span');
+      voteCount.className = 'vote-count';
+      voteCount.textContent = r.votes;
+
+      const downBtn = document.createElement('button');
+      downBtn.textContent = '▼';
+      downBtn.title = 'Downvote';
+      downBtn.addEventListener('click', () => {
+        r.votes--;
+        renderResponses(responses);
+      });
+
+      voteControls.appendChild(upBtn);
+      voteControls.appendChild(voteCount);
+      voteControls.appendChild(downBtn);
+
+      header.appendChild(nameStrong);
+      header.appendChild(voteControls);
+
+      const commentP = document.createElement('p');
+      commentP.textContent = r.comment;
+
+      div.appendChild(header);
+      div.appendChild(commentP);
+
+      responsesList.appendChild(div);
+    });
+  }
+
+  
+  function showNewQuestionForm() {
+    questionForm.style.display = 'flex';
+    questionDetail.style.display = 'none';
+    currentQuestionIndex = null;
+  }
+
+  
+  questionForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const title = questionTitleInput.value.trim();
+    const questionText = questionTextInput.value.trim();
+    if (!title || !questionText) return;
+
+    questions.push({
+      title,
+      question: questionText,
+      responses: [],
+      votes: 0
+    });
+
+    questionTitleInput.value = '';
+    questionTextInput.value = '';
+
+    renderQuestions(searchInput.value);
+    showNewQuestionForm();
+  });
+
+  
+  responseForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = responderNameInput.value.trim();
+    const comment = responderCommentInput.value.trim();
+    if (!name || !comment) return;
+
+    const idx = parseInt(responseForm.dataset.currentIndex, 10);
+    if (isNaN(idx) || idx < 0 || idx >= questions.length) return;
+
+    questions[idx].responses.push({
+      name,
+      comment,
+      votes: 0
+    });
+
+    responderNameInput.value = '';
+    responderCommentInput.value = '';
+
+    renderResponses(questions[idx].responses);
+  });
+
+  
+  resolveBtn.addEventListener('click', () => {
+    const idx = parseInt(resolveBtn.dataset.currentIndex, 10);
+    if (isNaN(idx) || idx < 0 || idx >= questions.length) return;
+
+    questions.splice(idx, 1);
+    renderQuestions(searchInput.value);
+    showNewQuestionForm();
+  });
+
+  
+  searchInput.addEventListener('input', () => {
+    renderQuestions(searchInput.value);
+  });
+
+  
+  newQuestionBtn.addEventListener('click', () => {
+    showNewQuestionForm();
+  });
+
+  
+  showNewQuestionForm();
+  renderQuestions();
+</script>
+
+</body>
+</html>
